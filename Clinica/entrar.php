@@ -42,11 +42,12 @@
           <button type="submit" class="submit-btn">Entrar</button>
           <p class="form-error" id="login-erro"></p>
         </form>
-    <p class="auth-toggle">
-      <a href="esqueci_senha.php">Esqueci minha senha</a>
-    </p>
-    <p class="auth-toggle">Ainda não tem conta? <a id="show-register">Cadastre-se</a></p>
-  </div>
+        <p class="auth-toggle">
+          <a href="esqueci_senha.php">Esqueci minha senha</a>
+        </p>
+        <p class="auth-toggle">Ainda não tem conta? <a id="show-register">Cadastre-se</a></p>
+      </div>
+
       <div id="register-box" style="display:none;">
         <h2 style="font-family:var(--serif); font-weight:800; font-size:1.5rem; margin-bottom:6px;">Criar conta</h2>
         <p class="form-note" style="margin-bottom:26px;">Leva menos de um minuto.</p>
@@ -55,6 +56,11 @@
             <div class="field light">
               <label for="register-nome">Nome completo</label>
               <input type="text" id="register-nome" placeholder="Seu nome" required>
+            </div>
+            <div class="field light">
+              <label for="register-usuario">Nome de usuário</label>
+              <input type="text" id="register-usuario" placeholder="ex: maria.silva" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._]{3,30}" autocomplete="username">
+              <p class="form-note" style="margin-top:6px; margin-bottom:0;">3 a 30 caracteres: letras, números, ponto e underline.</p>
             </div>
             <div class="field light">
               <label for="register-email">E-mail</label>
@@ -97,3 +103,4 @@
 <script src="script.js"></script>
 </body>
 </html>
+

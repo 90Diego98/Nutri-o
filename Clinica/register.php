@@ -1,8 +1,19 @@
 <?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
 require_once 'config.php';
-header('Content-Type: application/json');
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
+
+// Aceita JSON (fetch) ou formulário comum (POST)
 $data = json_decode(file_get_contents('php://input'), true);
+if (!is_array($data)) {
+    $data = $_POST;
+}
 
 $nome    = trim($data['nome'] ?? '');
 $usuario = trim($data['usuario'] ?? '');
@@ -55,7 +66,8 @@ try {
         echo json_encode(['ok' => false, 'msg' => $msg]);
         exit;
     }
-    throw $e;
+    echo json_encode(['ok' => false, 'msg' => 'Erro ao salvar: ' . $e->getMessage()]);
+    exit;
 }
 
 $_SESSION['user_id']   = (int) $pdo->lastInsertId();

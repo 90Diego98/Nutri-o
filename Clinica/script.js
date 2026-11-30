@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
   initVideoCall();
   initContactForm();
   initWhatsappButton();
+  initPaymentTabs();
   initCardForm();
   initValorPreset('pix');
   initValorPreset('cartao');
@@ -26,6 +27,28 @@ document.addEventListener('DOMContentLoaded', function () {
 --------------------------------------------------------- */
 function getSession() {
   return window.SITE_SESSION || { logged: false, nome: '' };
+}
+
+/* ---------------------------------------------------------
+   Envia JSON por POST e devolve o JSON da resposta.
+   Se o PHP devolver algo que não é JSON (warning, erro fatal),
+   mostra o conteúdo no console (F12) para facilitar o debug.
+--------------------------------------------------------- */
+function postJson(url, payload) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+    .then(r => r.text())
+    .then(texto => {
+      try {
+        return JSON.parse(texto);
+      } catch (e) {
+        console.error('Resposta inválida de ' + url + ':', texto);
+        throw new Error('Resposta inválida do servidor');
+      }
+    });
 }
 
 /* ---------------------------------------------------------
@@ -136,6 +159,17 @@ function initMobileMenu() {
 }
 
 /* ---------------------------------------------------------
+   Gera um nome de usuário a partir do e-mail (usado só se a
+   página não tiver o campo "register-usuario").
+   Resultado: 3 a 30 caracteres, só letras, números, . e _
+--------------------------------------------------------- */
+function gerarUsuarioDoEmail(email) {
+  let base = (email || '').split('@')[0].replace(/[^A-Za-z0-9._]/g, '').slice(0, 22);
+  if (base.length < 3) base = 'user' + base;
+  return base + Math.floor(1000 + Math.random() * 9000);
+}
+
+/* ---------------------------------------------------------
    LOGIN / CADASTRO (entrar.php) — via fetch para login.php e register.php
 --------------------------------------------------------- */
 function initAuthPage() {
@@ -143,79 +177,91 @@ function initAuthPage() {
   if (!loginBox) return;
 
   const registerBox = document.getElementById('register-box');
-  document.getElementById('show-register').addEventListener('click', () => {
-    loginBox.style.display = 'none';
-    registerBox.style.display = 'block';
-  });
-  document.getElementById('show-login').addEventListener('click', () => {
-    registerBox.style.display = 'none';
-    loginBox.style.display = 'block';
-  });
+  const showRegister = document.getElementById('show-register');
+  const showLogin = document.getElementById('show-login');
+
+  if (showRegister) {
+    showRegister.addEventListener('click', () => {
+      loginBox.style.display = 'none';
+      registerBox.style.display = 'block';
+    });
+  }
+  if (showLogin) {
+    showLogin.addEventListener('click', () => {
+      registerBox.style.display = 'none';
+      loginBox.style.display = 'block';
+    });
+  }
 
   const params = new URLSearchParams(window.location.search);
   const destino = params.get('voltar') || 'index.php';
 
-  document.getElementById('login-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    const erroEl = document.getElementById('login-erro');
-    erroEl.textContent = '';
+  // ---------- LOGIN ----------
+  const loginForm = document.getElementById('login-form');
+  if (loginForm) {
+    loginForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const erroEl = document.getElementById('login-erro');
+      erroEl.textContent = '';
 
-    fetch('login.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      postJson('login.php', {
         email: document.getElementById('login-email').value,
         senha: document.getElementById('login-senha').value
       })
-    })
-      .then(r => r.json())
-      .then(data => {
-        if (data.ok) {
-          window.location.href = destino;
-        } else {
-          erroEl.textContent = data.msg || 'Não foi possível entrar.';
-        }
-      })
-      .catch(() => { erroEl.textContent = 'Erro de conexão. Tente novamente.'; });
-  });
+        .then(data => {
+          if (data.ok) {
+            window.location.href = destino;
+          } else {
+            erroEl.textContent = data.msg || 'Não foi possível entrar.';
+          }
+        })
+        .catch(() => { erroEl.textContent = 'Erro de conexão. Tente novamente.'; });
+    });
+  }
 
-  document.getElementById('register-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    const erroEl = document.getElementById('register-erro');
-    erroEl.textContent = '';
+  // ---------- CADASTRO ----------
+  const registerForm = document.getElementById('register-form');
+  if (registerForm) {
+    registerForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const erroEl = document.getElementById('register-erro');
+      erroEl.textContent = '';
 
-    const senha = document.getElementById('register-senha').value;
-    const senhaConfirma = document.getElementById('register-senha-confirma').value;
+      const nome = document.getElementById('register-nome').value.trim();
+      const email = document.getElementById('register-email').value.trim();
+      const senha = document.getElementById('register-senha').value;
+      const senhaConfirma = document.getElementById('register-senha-confirma').value;
 
-    if (senha.length < 6 || !/[A-Z]/.test(senha) || !/[0-9]/.test(senha)) {
-      erroEl.textContent = 'A senha precisa ter pelo menos 6 caracteres, 1 letra maiúscula e 1 número.';
-      return;
-    }
-    if (senha !== senhaConfirma) {
-      erroEl.textContent = 'As senhas não coincidem.';
-      return;
-    }
+      // Se o campo "Nome de usuário" não existir na página, gera um a partir do e-mail
+      const usuarioEl = document.getElementById('register-usuario');
+      const usuario = usuarioEl ? usuarioEl.value.trim() : gerarUsuarioDoEmail(email);
 
-    fetch('register.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        nome: document.getElementById('register-nome').value,
-        usuario: document.getElementById('register-usuario').value.trim(),
-        email: document.getElementById('register-email').value,
-        senha: senha
-      })
-    })
-      .then(r => r.json())
-      .then(data => {
-        if (data.ok) {
-          window.location.href = destino;
-        } else {
-          erroEl.textContent = data.msg || 'Não foi possível criar a conta.';
-        }
-      })
-      .catch(() => { erroEl.textContent = 'Erro de conexão. Tente novamente.'; });
-  });
+      if (!nome || !email || !senha || !usuario) {
+        erroEl.textContent = 'Preencha todos os campos.';
+        return;
+      }
+      if (senha.length < 6 || !/[A-Z]/.test(senha) || !/[0-9]/.test(senha)) {
+        erroEl.textContent = 'A senha precisa ter pelo menos 6 caracteres, 1 letra maiúscula e 1 número.';
+        return;
+      }
+      if (senha !== senhaConfirma) {
+        erroEl.textContent = 'As senhas não coincidem.';
+        return;
+      }
+
+      postJson('register.php', { nome, usuario, email, senha })
+        .then(data => {
+          if (data.ok) {
+            window.location.href = destino;
+          } else {
+            erroEl.textContent = data.msg || 'Não foi possível criar a conta.';
+          }
+        })
+        .catch(() => {
+          erroEl.textContent = 'Erro ao falar com o servidor. Abra o console (F12) para ver o detalhe.';
+        });
+    });
+  }
 }
 
 /* ---------------------------------------------------------
@@ -565,7 +611,8 @@ function initValorPreset(prefixo) {
   const produtoUrl = params.get('produto');
 
   if (valorUrl) {
-    select.closest('.field').style.display = 'none';
+    const campoSelect = select.closest('.field');
+    if (campoSelect) campoSelect.style.display = 'none';
     wrap.style.display = 'none';
     input.value = valorUrl;
 
