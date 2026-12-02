@@ -1065,4 +1065,11 @@ html[data-theme="light"] video {
   filter: invert(1) hue-rotate(180deg);
 }
 
+@media (max-width: 768px) {
+  html, body { overflow-x: hidden; }
+  .hero .wrap { grid-template-columns: 1fr !important; gap: 24px !important; }
+  .hero-visual-img, video, img { max-width: 100%; height: auto; }
+}
+
+
 

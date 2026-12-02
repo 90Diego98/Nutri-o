@@ -1,6 +1,3 @@
-CREATE DATABASE IF NOT EXISTS clinica_nutricao CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE clinica_nutricao;
-
 CREATE TABLE usuarios (
   id INT AUTO_INCREMENT PRIMARY KEY,
   nome VARCHAR(150) NOT NULL,
@@ -52,5 +49,3 @@ CREATE TABLE evolucao (
   registrado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
 );
-
-

@@ -1,10 +1,19 @@
 <?php
 session_start();
 
-$host    = 'localhost';
-$db      = 'clinica_nutricao';
-$user    = 'root';
-$pass    = '';
+if (in_array($_SERVER['SERVER_NAME'] ?? '', ['localhost', '127.0.0.1'])) {
+    // No seu computador (XAMPP)
+    $host = 'localhost';
+    $db   = 'clinica_nutricao';
+    $user = 'root';
+    $pass = '';
+} else {
+    // Na hospedagem (InfinityFree)
+    $host = 'sql210.infinityfree.com';
+    $db   = 'if0_43588195_raiz';
+    $user = 'if0_43588195';
+    $pass = '4IEZCarDW0';
+}
 $charset = 'utf8mb4';
 
 $dsn = "mysql:host=$host;dbname=$db;charset=$charset";
