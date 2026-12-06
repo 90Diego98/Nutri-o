@@ -32,6 +32,7 @@
       <div id="checkout-vazio" class="form-note" style="display:none;">
         Nenhum item selecionado. <a href="loja.php" style="color:var(--accent);">Voltar pra loja</a>.
       </div>
+      <p class="form-note">Os preços são conferidos no servidor no momento do pagamento.</p>
       <div class="carrinho-total" style="border-top:1px solid var(--line); margin-top:14px; padding-top:14px;">
         <span>Total</span>
         <strong id="checkout-total">R$ 0,00</strong>
@@ -48,12 +49,12 @@
         </div>
 
         <form id="pix-form">
-          <input type="hidden" id="pix-valor" name="valor" value="">
           <button type="submit" class="submit-btn" style="max-width:260px;">Gerar QR Code Pix</button>
           <p class="form-error" id="pix-erro"></p>
         </form>
 
         <div id="pix-resultado">
+          <p class="form-note" id="pix-resumo" style="margin-top:0;"></p>
           <p class="form-note" style="margin-top:0;">Escaneie o QR Code no app do seu banco ou copie o código abaixo:</p>
           <div class="qr-frame" style="margin-bottom:16px;">
             <div id="qrcode"></div>
@@ -68,35 +69,11 @@
       <div class="payment-method-box">
         <h2 class="payment-method-title">Cartão de crédito</h2>
         <form id="cartao-form">
-          <input type="hidden" id="cartao-valor" name="valor" value="">
-          <div class="field light" style="margin-bottom:18px;">
-            <label for="cartao-numero">Número do cartão</label>
-            <input type="text" id="cartao-numero" name="numero" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" required>
-          </div>
-          <div class="field light" style="margin-bottom:18px;">
-            <label for="cartao-nome">Nome impresso no cartão</label>
-            <input type="text" id="cartao-nome" name="nome" placeholder="Como está no cartão" required>
-          </div>
-          <div class="form-row" style="margin-bottom:18px;">
-            <div class="field light">
-              <label for="cartao-validade">Validade (MM/AA)</label>
-              <input type="text" id="cartao-validade" name="validade" maxlength="5" placeholder="MM/AA" required>
-            </div>
-            <div class="field light">
-              <label for="cartao-cvv">CVV</label>
-              <input type="text" id="cartao-cvv" name="cvv" inputmode="numeric" maxlength="4" placeholder="000" required>
-            </div>
-          </div>
-          <div class="field light" style="margin-bottom:22px;">
-            <label for="cartao-parcelas">Parcelas</label>
-            <select id="cartao-parcelas" name="parcelas">
-              <option value="1">1x sem juros</option>
-              <option value="2">2x sem juros</option>
-              <option value="3">3x sem juros</option>
-              <option value="6">6x sem juros</option>
-            </select>
-          </div>
-          <button type="submit" class="submit-btn" style="max-width:260px;">Pagar com cartão</button>
+          <p class="form-note" style="margin-top:0;">
+            Você será redirecionado ao Mercado Pago para pagar com segurança.
+            Nenhum dado do seu cartão passa por este site.
+          </p>
+          <button type="submit" class="submit-btn" style="max-width:260px;">Pagar com cartão no Mercado Pago</button>
           <p class="form-error" id="cartao-erro"></p>
           <div id="cartao-resultado" class="success-box"></div>
         </form>

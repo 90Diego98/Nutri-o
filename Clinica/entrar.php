@@ -43,6 +43,10 @@
           <p class="form-error" id="login-erro"></p>
         </form>
         <p class="auth-toggle">
+          <div class="field" id="login-2fa-wrap" style="display:none;">
+            <label for="login-codigo">Código do autenticador (2FA)</label>
+            <input type="text" id="login-codigo" inputmode="numeric" autocomplete="one-time-code" placeholder="000000">
+          </div>
           <a href="esqueci_senha.php">Esqueci minha senha</a>
         </p>
         <p class="auth-toggle">Ainda não tem conta? <a id="show-register">Cadastre-se</a></p>
@@ -69,7 +73,7 @@
             <div class="field light">
               <label for="register-senha">Senha</label>
               <div class="senha-wrap">
-                <input type="password" id="register-senha" placeholder="Mínimo 6 caracteres" required>
+                <input type="password" id="register-senha" placeholder="Mínimo 8 caracteres" required>
                 <button type="button" class="senha-olho" data-alvo="register-senha" aria-label="Mostrar senha">&#128065;</button>
               </div>
               <p class="form-note" style="margin-top:6px; margin-bottom:0;">Pelo menos 6 caracteres, 1 letra maiúscula e 1 número.</p>

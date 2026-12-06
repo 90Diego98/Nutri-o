@@ -164,8 +164,9 @@ $produtos = $pdo->query(
                   Adicionar ao carrinho
                 </button>
               <?php else: ?>
-                <a href="checkout.php?valor=<?php echo $precoNum; ?>&produto=<?php echo urlencode($p['nome']); ?>" class="btn-primary" style="width:100%; text-align:center; display:block;">Comprar agora</a>
+                <a href="checkout.php?produto_id=<?php echo (int) $p['id']; ?>&qtd=1" class="btn-primary" style="width:100%; text-align:center; display:block;">Comprar agora</a>
                 <button type="button" class="btn-primary add-carrinho-btn"
+                  data-id="<?php echo (int) $p['id']; ?>"
                   data-nome="<?php echo e($p['nome']); ?>"
                   data-preco="<?php echo $precoNum; ?>"
                   data-imagem="<?php echo e($p['imagem']); ?>"

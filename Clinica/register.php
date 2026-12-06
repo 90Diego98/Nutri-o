@@ -2,6 +2,7 @@
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 require_once 'config.php';
+require_once 'validacao.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -32,8 +33,8 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
     echo json_encode(['ok' => false, 'msg' => 'E-mail inválido.']);
     exit;
 }
-if (strlen($senha) < 6 || !preg_match('/[A-Z]/', $senha) || !preg_match('/[0-9]/', $senha)) {
-    echo json_encode(['ok' => false, 'msg' => 'A senha precisa ter pelo menos 6 caracteres, 1 letra maiúscula e 1 número.']);
+if ($erroSenha = erroPoliticaSenha($senha)) {
+    echo json_encode(['ok' => false, 'msg' => $erroSenha]);
     exit;
 }
 

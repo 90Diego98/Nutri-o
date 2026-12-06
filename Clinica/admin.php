@@ -47,6 +47,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id   = (int) ($_POST['id'] ?? 0);
     $novo = $_POST['novo'] ?? '';
 
+    if ($acao === 'redefinir_senha_usuario') {
+      $novaSenha = (string) ($_POST['nova_senha'] ?? '');
+      $q = $pdo->prepare('SELECT id, email, is_admin FROM usuarios WHERE id = ?');
+      $q->execute([$id]);
+      $alvo = $q->fetch();
+      if (!$alvo) {
+        $_SESSION['flash'] = 'Conta não encontrada.';
+      } elseif (!empty($alvo['is_admin'])) {
+        $_SESSION['flash'] = 'Administradores trocam a própria senha em Alterar senha.';
+      } elseif (strlen($novaSenha) < 8 || !preg_match('/[A-Z]/', $novaSenha) || !preg_match('/[0-9]/', $novaSenha)) {
+        $_SESSION['flash'] = 'A senha temporária precisa ter pelo menos 8 caracteres, 1 letra maiúscula e 1 número.';
+      } else {
+        $pdo->prepare('UPDATE usuarios SET senha_hash = ?, reset_token = NULL, reset_expira = NULL WHERE id = ?')
+          ->execute([password_hash($novaSenha, PASSWORD_DEFAULT), $alvo['id']]);
+        try {
+          $pdo->prepare('DELETE FROM login_tentativas WHERE email = ?')
+            ->execute([mb_strtolower(mb_substr($alvo['email'], 0, 150))]);
+        } catch (PDOException $e) {
+          error_log('admin reset login_tentativas: ' . $e->getMessage());
+        }
+        $_SESSION['flash'] = 'Senha redefinida. Passe a senha temporária para a pessoa e peça para ela trocar no perfil.';
+      }
+    }
     if ($acao === 'pagamento_status' && in_array($novo, ['pago', 'pendente', 'cancelado'], true)) {
         $pdo->prepare('UPDATE pagamentos SET status = ? WHERE id = ?')->execute([$novo, $id]);
         $_SESSION['flash'] = 'Pagamento atualizado para "' . $novo . '".';
@@ -54,6 +77,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($acao === 'agendamento_status' && in_array($novo, ['pendente', 'confirmado', 'cancelado'], true)) {
       $pdo->prepare('UPDATE agendamentos SET status = ?, visto = 0 WHERE id = ?')->execute([$novo, $id]);
+      if ($novo === 'confirmado' && colunaExiste($pdo, 'agendamentos', 'sala_token')) {
+        $q = $pdo->prepare('SELECT formato, sala_token FROM agendamentos WHERE id = ?');
+        $q->execute([$id]);
+        $ag = $q->fetch();
+        if ($ag && $ag['formato'] === 'Online' && empty($ag['sala_token'])) {
+          $pdo->prepare('UPDATE agendamentos SET sala_token = ? WHERE id = ?')
+            ->execute(['rn-' . bin2hex(random_bytes(16)), $id]);
+        }
+      }
         $_SESSION['flash'] = 'Agendamento atualizado para "' . $novo . '".';
     }
 
@@ -149,8 +181,9 @@ $cont = [
 
 $dados = [];
 if ($aba === 'pagamentos') {
+    $extraPag = colunaExiste($pdo, 'pagamentos', 'descricao') ? ', p.descricao, p.txid' : ', p.txid';
     $dados = $pdo->query(
-        "SELECT p.id, p.valor, p.forma, p.status, p.cartao_final, p.criado_em, u.nome, u.email
+        "SELECT p.id, p.valor, p.forma, p.status, p.cartao_final, p.criado_em, u.nome, u.email $extraPag
            FROM pagamentos p
            LEFT JOIN usuarios u ON u.id = p.usuario_id
           ORDER BY (p.status = 'pendente') DESC, p.criado_em DESC
@@ -158,8 +191,9 @@ if ($aba === 'pagamentos') {
     )->fetchAll();
 }
 if ($aba === 'agendamentos') {
+    $extraAg = colunaExiste($pdo, 'agendamentos', 'sala_token') ? ', sala_token' : '';
     $dados = $pdo->query(
-        "SELECT id, nome, telefone, email, tipo, formato, data_consulta, horario, observacoes, status
+        "SELECT id, nome, telefone, email, tipo, formato, data_consulta, horario, observacoes, status $extraAg
            FROM agendamentos
           ORDER BY (status = 'pendente') DESC, data_consulta ASC, horario ASC
           LIMIT 100"
@@ -219,6 +253,7 @@ if ($aba === 'usuarios') {
 <section class="page-hero">
   <div class="wrap">
     <div class="hero-eyebrow">Área da nutricionista</div>
+    <p style="margin:8px 0 0;"><a href="admin_2fa.php" class="admin-btn">Autenticação em duas etapas (2FA)</a> <a href="alterar_senha.php" class="admin-btn">Alterar minha senha</a></p>
     <h1>Painel admin</h1>
     <p>Pagamentos, agendamentos, fotos e mensagens em um só lugar.</p>
   </div>
@@ -261,12 +296,13 @@ if ($aba === 'usuarios') {
         <?php else: ?>
           <div class="admin-scroll">
           <table class="evolucao-tabela">
-            <thead><tr><th>Data</th><th>Paciente</th><th>Valor</th><th>Forma</th><th>Status</th><th>Ações</th></tr></thead>
+            <thead><tr><th>Data</th><th>Paciente</th><th>Item</th><th>Valor</th><th>Forma</th><th>Status</th><th>Ações</th></tr></thead>
             <tbody>
               <?php foreach ($dados as $p): ?>
                 <tr>
                   <td><?php echo date('d/m/Y H:i', strtotime($p['criado_em'])); ?></td>
                   <td><?php echo htmlspecialchars($p['nome'] ?? '(usuário removido)'); ?><br><small><?php echo htmlspecialchars($p['email'] ?? ''); ?></small></td>
+                  <td><?php echo htmlspecialchars($p['descricao'] ?? '—'); ?><br><small><?php echo htmlspecialchars($p['txid'] ?? ''); ?></small></td>
                   <td>R$ <?php echo number_format($p['valor'], 2, ',', '.'); ?></td>
                   <td><?php echo $p['forma'] === 'cartao' ? 'Cartão final ' . htmlspecialchars((string) $p['cartao_final']) : 'Pix'; ?></td>
                   <td><?php echo badge($p['status']); ?></td>
@@ -309,6 +345,7 @@ if ($aba === 'usuarios') {
                     <?php if ($a['status'] !== 'cancelado')  btn($csrf, 'agendamentos', 'agendamento_status', $a['id'], 'Cancelar', ['novo' => 'cancelado'], 'Cancelar este agendamento?'); ?>
                     <?php if ($a['status'] !== 'pendente')   btn($csrf, 'agendamentos', 'agendamento_status', $a['id'], 'Pendente', ['novo' => 'pendente']); ?>
                     <?php if ($wa): ?><a class="admin-btn" href="<?php echo htmlspecialchars($wa); ?>" target="_blank" rel="noopener">WhatsApp</a><?php endif; ?>
+                    <?php if (($a['formato'] ?? '') === 'Online' && !empty($a['sala_token'])): ?><a class="admin-btn" href="https://meet.jit.si/<?php echo htmlspecialchars($a['sala_token']); ?>" target="_blank" rel="noopener">Entrar na sala</a><?php endif; ?>
                   </td>
                 </tr>
               <?php endforeach; ?>
@@ -391,6 +428,18 @@ if ($aba === 'usuarios') {
                 <?php echo badge('bloqueado'); ?>
               <?php endif; ?>
             </div>
+
+            <?php if (empty($achado['is_admin'])): ?>
+              <form method="post" style="margin-top:16px; border-top:1px solid var(--line); padding-top:16px;">
+                <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($csrf); ?>">
+                <input type="hidden" name="aba" value="usuarios">
+                <input type="hidden" name="acao" value="redefinir_senha_usuario">
+                <input type="hidden" name="id" value="<?php echo (int) $achado['id']; ?>">
+                <label for="nova_senha" class="form-note" style="display:block; margin:0 0 6px;">Redefinir senha desta conta (senha temporária)</label>
+                <input type="text" id="nova_senha" name="nova_senha" required minlength="8" placeholder="Ex.: Temporaria123" style="width:100%; padding:12px; border-radius:10px; box-sizing:border-box;">
+                <div style="margin-top:10px;"><button type="submit" class="admin-btn">Redefinir senha</button></div>
+              </form>
+            <?php endif; ?>
 
             <?php if (!empty($achado['is_admin'])): ?>
               <p>Esta conta é de administrador e não pode ser bloqueada.</p>

@@ -33,7 +33,7 @@
         
         
         
-        <a href="formaDepagamento.php" class="go" style="display:inline-block; margin-top:16px;">Contratar →</a>
+        <a href="formaDepagamento.php?plano=mensal" class="go" style="display:inline-block; margin-top:16px;">Contratar →</a>
       </div>
 
       <div class="card" style="border:2px solid var(--berry);">
@@ -41,7 +41,7 @@
         <h3>Trimestral</h3>
         <p>O plano mais escolhido — acompanhamento próximo com ajustes frequentes.</p>
       
-        <a href="formaDepagamento.php" class="go" style="display:inline-block; margin-top:16px;">Contratar →</a>
+        <a href="formaDepagamento.php?plano=trimestral" class="go" style="display:inline-block; margin-top:16px;">Contratar →</a>
       </div>
 
       <div class="card">
@@ -49,7 +49,7 @@
         <h3>Anual</h3>
         <p>Para quem busca resultados consistentes com o menor custo por consulta.</p>
   
-        <a href="formaDepagamento.php" class="go" style="display:inline-block; margin-top:16px;">Contratar →</a>
+        <a href="formaDepagamento.php?plano=anual" class="go" style="display:inline-block; margin-top:16px;">Contratar →</a>
       </div>
     </div>
 

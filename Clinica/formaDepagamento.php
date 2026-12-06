@@ -40,11 +40,19 @@
           <div class="field light" style="margin-bottom:12px;">
             <label for="pix-valor-select">Valor da consulta</label>
             <select id="pix-valor-select">
-              <option value="220">Consulta mensal — R$ 220</option>
-              <option value="480">Acompanhamento trimestral — R$ 480</option>
-              <option value="1290">Acompanhamento anual — R$ 1.290</option>
+              <option value="mensal">Plano Mensal — R$ 220</option>
+              <option value="trimestral">Plano Trimestral — R$ 480</option>
+              <option value="anual">Plano Anual — R$ 1.290</option>
               <option value="outro">Outro valor</option>
             </select>
+          </div>
+          <div class="field light" id="cartao-valor-custom-wrap" style="display:none; margin-bottom:12px;">
+            <label for="cartao-valor">Valor combinado com a nutricionista (R$)</label>
+            <input type="number" id="cartao-valor" min="1" max="10000" step="0.01" placeholder="Ex.: 150,00">
+          </div>
+          <div class="field light" id="pix-valor-custom-wrap" style="display:none; margin-bottom:12px;">
+            <label for="pix-valor">Valor combinado com a nutricionista (R$)</label>
+            <input type="number" id="pix-valor" min="1" max="10000" step="0.01" placeholder="Ex.: 150,00">
           </div>
          
           <button type="submit" class="submit-btn" style="max-width:260px;">Gerar QR Code Pix</button>
@@ -52,6 +60,7 @@
         </form>
 
         <div id="pix-resultado">
+          <p class="form-note" id="pix-resumo" style="margin-top:0;"></p>
           <p class="form-note" style="margin-top:0;">Escaneie o QR Code no app do seu banco ou copie o código abaixo:</p>
           <div class="qr-frame" style="margin-bottom:16px;">
             <div id="qrcode"></div>
@@ -73,47 +82,24 @@
           <div class="field light" style="margin-bottom:12px;">
             <label for="cartao-valor-select">Valor da consulta</label>
             <select id="cartao-valor-select">
-              <option value="220">Consulta mensal — R$ 220</option>
-              <option value="480">Acompanhamento trimestral — R$ 480</option>
-              <option value="1290">Acompanhamento anual — R$ 1.290</option>
+              <option value="mensal">Plano Mensal — R$ 220</option>
+              <option value="trimestral">Plano Trimestral — R$ 480</option>
+              <option value="anual">Plano Anual — R$ 1.290</option>
               <option value="outro">Outro valor</option>
             </select>
           </div>
         
-          <div class="field light" style="margin-bottom:18px;">
-            <label for="cartao-numero">Número do cartão</label>
-            <input type="text" id="cartao-numero" name="numero" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" required>
-          </div>
-          <div class="field light" style="margin-bottom:18px;">
-            <label for="cartao-nome">Nome impresso no cartão</label>
-            <input type="text" id="cartao-nome" name="nome" placeholder="Como está no cartão" required>
-          </div>
-          <div class="form-row" style="margin-bottom:18px;">
-            <div class="field light">
-              <label for="cartao-validade">Validade (MM/AA)</label>
-              <input type="text" id="cartao-validade" name="validade" maxlength="5" placeholder="MM/AA" required>
-            </div>
-            <div class="field light">
-              <label for="cartao-cvv">CVV</label>
-              <input type="text" id="cartao-cvv" name="cvv" inputmode="numeric" maxlength="4" placeholder="000" required>
-            </div>
-          </div>
-          <div class="field light" style="margin-bottom:22px;">
-            <label for="cartao-parcelas">Parcelas</label>
-            <select id="cartao-parcelas" name="parcelas">
-              <option value="1">1x sem juros</option>
-              <option value="2">2x sem juros</option>
-              <option value="3">3x sem juros</option>
-              <option value="6">6x sem juros</option>
-            </select>
-          </div>
-          <button type="submit" class="submit-btn" style="max-width:260px;">Pagar com cartão</button>
+          <p class="form-note" style="margin-top:0;">
+            Você será redirecionado ao Mercado Pago para pagar com segurança.
+            Nenhum dado do seu cartão passa por este site.
+          </p>
+          <button type="submit" class="submit-btn" style="max-width:260px;">Pagar com cartão no Mercado Pago</button>
           <p class="form-error" id="cartao-erro"></p>
           <div id="cartao-resultado" class="success-box"></div>
         </form>
 
         <p class="form-note" style="margin-top:24px;">
-      Por segurança, o número completo e o CVV não ficam salvos no banco, só os 4 últimos dígitos.
+      O pagamento é processado pelo Mercado Pago. Guardamos apenas a confirmação e os 4 últimos dígitos do cartão.
         </p>
       </div>
 

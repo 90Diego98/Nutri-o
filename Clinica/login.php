@@ -1,5 +1,6 @@
 <?php
 require_once 'config.php';
+require_once 'totp.php';
 header('Content-Type: application/json');
 
 const MAX_TENTATIVAS = 5;   // erros seguidos permitidos
@@ -49,7 +50,10 @@ try {
     }
 
     // 2) Confere e-mail e senha
-    $stmt = $pdo->prepare('SELECT id, nome, senha_hash FROM usuarios WHERE email = ?');
+    $colunas = colunaExiste($pdo, 'usuarios', 'totp_ativo')
+        ? 'id, nome, senha_hash, is_admin, totp_secret, totp_ativo, totp_backup'
+        : 'id, nome, senha_hash';
+    $stmt = $pdo->prepare("SELECT $colunas FROM usuarios WHERE email = ?");
     $stmt->execute([$email]);
     $usuario = $stmt->fetch();
 
@@ -76,6 +80,26 @@ try {
 
     // 3) Acertou: zera o contador
     $pdo->prepare('DELETE FROM login_tentativas WHERE email = ? AND ip = ?')->execute([$chave, $ip]);
+
+    // 4) Administrador com 2FA ativo precisa do código do autenticador
+    if (!empty($usuario['is_admin']) && !empty($usuario['totp_ativo'])) {
+        $codigo2fa = (string) ($data['codigo_2fa'] ?? '');
+        if ($codigo2fa === '') {
+            echo json_encode(['ok' => false, 'precisa_2fa' => true, 'msg' => 'Digite o código de 6 números do aplicativo autenticador.']);
+            exit;
+        }
+        $hashes = json_decode((string) ($usuario['totp_backup'] ?? '[]'), true) ?: [];
+        $ok2fa = totpVerificar((string) $usuario['totp_secret'], $codigo2fa);
+        if (!$ok2fa && totpUsarBackupCode($hashes, $codigo2fa)) {
+            $ok2fa = true;
+            $pdo->prepare('UPDATE usuarios SET totp_backup = ? WHERE id = ?')
+                ->execute([json_encode($hashes), $usuario['id']]);
+        }
+        if (!$ok2fa) {
+            echo json_encode(['ok' => false, 'precisa_2fa' => true, 'msg' => 'Código 2FA inválido. Tente de novo.']);
+            exit;
+        }
+    }
 
 } catch (PDOException $e) {
     error_log('Erro no login: ' . $e->getMessage());

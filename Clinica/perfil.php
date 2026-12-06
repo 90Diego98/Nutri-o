@@ -13,7 +13,10 @@ if ($logado) {
     $stmt->execute([$_SESSION['user_id']]);
     $usuario = $stmt->fetch();
 
-    $stmt = $pdo->prepare('SELECT valor, forma, status, cartao_final, criado_em FROM pagamentos WHERE usuario_id = ? ORDER BY criado_em DESC');
+    $colsPag = colunaExiste($pdo, 'pagamentos', 'descricao')
+        ? 'valor, forma, status, cartao_final, criado_em, descricao, item_tipo, item_id'
+        : 'valor, forma, status, cartao_final, criado_em';
+    $stmt = $pdo->prepare("SELECT $colsPag FROM pagamentos WHERE usuario_id = ? ORDER BY criado_em DESC");
     $stmt->execute([$_SESSION['user_id']]);
     $pagamentos = $stmt->fetchAll();
 
@@ -66,11 +69,21 @@ $valoresPlanos = [220.00, 480.00, 1290.00];
 $statusLiberados = ['pago', 'aprovado', 'confirmado'];
 $exigirPagamentoConfirmado = true;
 
+// Um pagamento é de plano pelo item_tipo (novo) ou, nos registros
+// antigos, pelo valor exato de um plano.
+function pagamentoEhPlano(array $pg): bool
+{
+    global $valoresPlanos;
+    if (!empty($pg['item_tipo'])) {
+        return $pg['item_tipo'] === 'plano';
+    }
+    return in_array(round((float) $pg['valor'], 2), $valoresPlanos, true);
+}
+
 $temPlano = false;
 foreach ($pagamentos as $pg) {
-    $valorOk = in_array(round((float) $pg['valor'], 2), $valoresPlanos, true);
     $statusOk = !$exigirPagamentoConfirmado || in_array(strtolower($pg['status']), $statusLiberados, true);
-    if ($valorOk && $statusOk) { $temPlano = true; break; }
+    if (pagamentoEhPlano($pg) && $statusOk) { $temPlano = true; break; }
 }
 
 // Administrador tem acesso a tudo, sem precisar pagar
@@ -78,12 +91,63 @@ if ($logado && !empty($usuario['is_admin'])) {
     $temPlano = true;
 }
 
-function nomePlano($valor) {
-    $valor = (float) $valor;
-    if ($valor >= 1290) return 'Acompanhamento trimestral';
-    if ($valor >= 480) return 'Acompanhamento mensal';
-    if ($valor >= 220) return 'Consulta avulsa';
-    return 'Plano personalizado';
+function nomePlano(array $pg) {
+    $nomes = ['mensal' => 'Plano Mensal', 'trimestral' => 'Plano Trimestral', 'anual' => 'Plano Anual'];
+    if (!empty($pg['item_id']) && isset($nomes[$pg['item_id']])) {
+        return $nomes[$pg['item_id']];
+    }
+    if (!empty($pg['descricao'])) {
+        return $pg['descricao'];
+    }
+    $valor = (float) $pg['valor'];
+    if ($valor >= 1290) return 'Plano Anual';
+    if ($valor >= 480) return 'Plano Trimestral';
+    if ($valor >= 220) return 'Plano Mensal';
+    return 'Consulta (valor combinado)';
+}
+
+// Plano atual = pagamento de plano mais recente (não qualquer compra).
+$ultimoPlano = null;
+foreach ($pagamentos as $pg) {
+    if (pagamentoEhPlano($pg)) { $ultimoPlano = $pg; break; }
+}
+
+// Sala de vídeo: token aleatório do próximo agendamento online
+// confirmado; para quem tem plano sem agendamento, token fixo da conta.
+$salaToken = '';
+if ($logado) {
+    try {
+        if (colunaExiste($pdo, 'agendamentos', 'sala_token')) {
+            $stmt = $pdo->prepare(
+                "SELECT id, sala_token FROM agendamentos
+                  WHERE usuario_id = ? AND formato = 'Online' AND status = 'confirmado'
+                    AND data_consulta >= ?
+                  ORDER BY data_consulta ASC, horario ASC LIMIT 1"
+            );
+            $stmt->execute([$_SESSION['user_id'], date('Y-m-d')]);
+            $prox = $stmt->fetch();
+            if ($prox) {
+                $salaToken = (string) ($prox['sala_token'] ?? '');
+                if ($salaToken === '') {
+                    $salaToken = 'rn-' . bin2hex(random_bytes(16));
+                    $pdo->prepare('UPDATE agendamentos SET sala_token = ? WHERE id = ?')
+                        ->execute([$salaToken, $prox['id']]);
+                }
+            }
+        }
+        if ($salaToken === '' && $temPlano && colunaExiste($pdo, 'usuarios', 'sala_token')) {
+            $stmt = $pdo->prepare('SELECT sala_token FROM usuarios WHERE id = ?');
+            $stmt->execute([$_SESSION['user_id']]);
+            $salaToken = (string) ($stmt->fetchColumn() ?: '');
+            if ($salaToken === '') {
+                $salaToken = 'rn-' . bin2hex(random_bytes(16));
+                $pdo->prepare('UPDATE usuarios SET sala_token = ? WHERE id = ?')
+                    ->execute([$salaToken, $_SESSION['user_id']]);
+            }
+        }
+    } catch (PDOException $e) {
+        error_log('perfil sala_token: ' . $e->getMessage());
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -138,6 +202,12 @@ function nomePlano($valor) {
           <h1 style="margin-bottom:6px;"> <?php echo htmlspecialchars(explode(' ', $usuario['nome'])[0]); ?></h1>
           <p style="margin-bottom:0;"><?php echo htmlspecialchars($usuario['nome']); ?></p>
           <p style="margin-bottom:0;"><?php echo htmlspecialchars($usuario['email']); ?></p>
+          <p style="margin-top:10px;">
+            <a href="alterar_senha.php" class="btn-primary" style="display:inline-block;">Alterar senha</a>
+            <?php if (!empty($usuario['is_admin'])): ?>
+              <a href="admin_2fa.php" class="btn-primary" style="display:inline-block;">Autenticação em duas etapas</a>
+            <?php endif; ?>
+          </p>
           <p class="form-note" style="margin-top:6px;">Membro desde <?php echo date('d/m/Y', strtotime($usuario['criado_em'])); ?></p>
           <p class="form-error" id="foto-erro"></p>
           <p class="form-note" id="foto-sucesso" style="display:none;"></p>
@@ -151,10 +221,10 @@ function nomePlano($valor) {
 
       <div class="payment-method-box" style="max-width:560px; margin-bottom:28px;">
         <h2 class="payment-method-title">Seu plano atual</h2>
-        <?php if (count($pagamentos) > 0): ?>
-          <?php $ultimo = $pagamentos[0]; ?>
+        <?php if ($ultimoPlano): ?>
+          <?php $ultimo = $ultimoPlano; ?>
           <div class="plano-atual-info">
-            <div class="plano-nome"><?php echo nomePlano($ultimo['valor']); ?></div>
+            <div class="plano-nome"><?php echo htmlspecialchars(nomePlano($ultimo)); ?></div>
             <div class="plano-detalhe">
               R$ <?php echo number_format($ultimo['valor'], 2, ',', '.'); ?>
               — pago via <?php echo $ultimo['forma'] === 'cartao' ? 'cartão de crédito' : 'Pix'; ?>
@@ -165,7 +235,7 @@ function nomePlano($valor) {
             </div>
           </div>
         <?php else: ?>
-          <p class="form-note" style="margin-top:0;">Você ainda não tem nenhum pagamento registrado.</p>
+          <p class="form-note" style="margin-top:0;">Você ainda não tem nenhum plano registrado.</p>
           <a href="formaDepagamento.php" class="btn-primary" style="margin-top:12px; display:inline-block;">Ver planos e pagar</a>
         <?php endif; ?>
       </div>
@@ -178,11 +248,12 @@ function nomePlano($valor) {
         <div class="payment-method-box" style="margin-bottom:28px;">
           <h2 class="payment-method-title">Histórico de pagamentos</h2>
           <table class="evolucao-tabela">
-            <thead><tr><th>Data</th><th>Valor</th><th>Forma</th><th>Status</th></tr></thead>
+            <thead><tr><th>Data</th><th>Item</th><th>Valor</th><th>Forma</th><th>Status</th></tr></thead>
             <tbody>
               <?php foreach ($pagamentos as $p): ?>
                 <tr>
                   <td><?php echo date('d/m/Y', strtotime($p['criado_em'])); ?></td>
+                  <td><?php echo htmlspecialchars($p['descricao'] ?? nomePlano($p)); ?></td>
                   <td>R$ <?php echo number_format($p['valor'], 2, ',', '.'); ?></td>
                   <td><?php echo $p['forma'] === 'cartao' ? 'Cartão final ' . htmlspecialchars($p['cartao_final']) : 'Pix'; ?></td>
                   <td><?php echo ucfirst($p['status']); ?></td>
@@ -464,7 +535,8 @@ function nomePlano($valor) {
 
         <div id="video-start-box">
           <p class="form-note" style="margin-top:0; margin-bottom:22px;">Inicie a chamada em vídeo direto pelo navegador, sem instalar nenhum aplicativo. Ao entrar, seu navegador vai pedir permissão para usar câmera e microfone. A chamada é privada: só quem tiver o link da sala consegue entrar.</p>
-          <form id="video-form">
+          <?php if ($salaToken): ?>
+          <form id="video-form" data-sala="<?php echo htmlspecialchars($salaToken); ?>">
             <div class="field light" style="margin-bottom:18px; max-width:360px;">
               <label for="video-nome">Seu nome</label>
               <input type="text" id="video-nome" placeholder="Como a nutricionista vai te chamar" value="<?php echo htmlspecialchars(explode(' ', $usuario['nome'])[0]); ?>" required>
@@ -472,6 +544,9 @@ function nomePlano($valor) {
             <button type="submit" class="submit-btn" style="max-width:260px;">Iniciar videochamada</button>
           </form>
           <p class="form-note">Se a nutricionista ainda não estiver na sala, você entra em uma sala de espera até ela se conectar.</p>
+          <?php else: ?>
+          <p class="form-note">A sala da consulta é liberada aqui quando você tiver uma consulta online confirmada. <a href="index.php#agendar" style="text-decoration:underline;">Agendar consulta online</a></p>
+          <?php endif; ?>
         </div>
 
         <div id="video-call-box">
@@ -512,7 +587,7 @@ function nomePlano($valor) {
         <?php
           $temPagamentoPlano = false;
           foreach ($pagamentos as $pg) {
-              if (in_array(round((float) $pg['valor'], 2), $valoresPlanos, true)) { $temPagamentoPlano = true; break; }
+              if (pagamentoEhPlano($pg)) { $temPagamentoPlano = true; break; }
           }
         ?>
         <?php if ($temPagamentoPlano): ?>

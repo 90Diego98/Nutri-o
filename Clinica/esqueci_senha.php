@@ -1,71 +1,57 @@
 <?php
 require_once 'config.php';
 
-use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\Exception;
-
-require 'PHPMailer/src/Exception.php';
-require 'PHPMailer/src/PHPMailer.php';
-require 'PHPMailer/src/SMTP.php';
-
-// Endereço base do site (trocar para https://raizenutriente.com.br quando for pro ar)
-$baseUrl = 'http://localhost/Clinica';
-
-// E-mail que vai enviar (exemplo com Gmail + senha de app)
-$smtpUsuario = 'seuemail@gmail.com';
-$smtpSenha   = 'SENHA_DE_APP_AQUI';
-
-$mensagem  = '';
-$linkTeste = '';
+$mensagem = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim($_POST['email'] ?? '');
 
-    if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $stmt = $pdo->prepare("SELECT id FROM usuarios WHERE email = ?");
-        $stmt->execute([$email]);
-        $usuario = $stmt->fetch();
+    // Limite simples: uma solicitação por minuto por sessão.
+    $agora = time();
+    $ultima = (int) ($_SESSION['reset_ultima'] ?? 0);
 
-        if ($usuario) {
-            $token  = bin2hex(random_bytes(32));
-            $expira = date('Y-m-d H:i:s', time() + 3600);
+    if ($agora - $ultima >= 60 && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $_SESSION['reset_ultima'] = $agora;
 
-            $up = $pdo->prepare("UPDATE usuarios SET reset_token = ?, reset_expira = ? WHERE id = ?");
-            $up->execute([$token, $expira, $usuario['id']]);
+        try {
+            $stmt = $pdo->prepare('SELECT id FROM usuarios WHERE email = ?');
+            $stmt->execute([$email]);
+            $usuario = $stmt->fetch();
 
-            $link = $baseUrl . '/redefinir_senha.php?token=' . $token;
+            if ($usuario) {
+                $token = bin2hex(random_bytes(32));
+                // No banco fica só o hash do token: se o banco vazar,
+                // ninguém consegue usar os tokens guardados.
+                $tokenHash = hash('sha256', $token);
+                $expira = date('Y-m-d H:i:s', $agora + 3600);
 
-            try {
-                $mail = new PHPMailer(true);
-                $mail->isSMTP();
-                $mail->Host       = 'smtp.gmail.com';
-                $mail->SMTPAuth   = true;
-                $mail->Username   = $smtpUsuario;
-                $mail->Password   = $smtpSenha;
-                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-                $mail->Port       = 587;
-                $mail->CharSet    = 'UTF-8';
+                $pdo->prepare('UPDATE usuarios SET reset_token = ?, reset_expira = ? WHERE id = ?')
+                    ->execute([$tokenHash, $expira, $usuario['id']]);
 
-                $mail->setFrom($smtpUsuario, 'Raiz&Nutriente');
-                $mail->addAddress($email);
-                $mail->isHTML(true);
-                $mail->Subject = 'Redefinir senha - Raiz&Nutriente';
-                $mail->Body    = "<p>Olá!</p>
-                    <p>Clique no botão abaixo para criar uma nova senha. O link vale por 1 hora.</p>
-                    <p><a href='$link' style='background:#ffd600;color:#000;padding:12px 24px;border-radius:30px;text-decoration:none;font-weight:bold;'>Redefinir senha</a></p>
-                    <p>Se você não pediu isso, ignore este e-mail.</p>";
-                $mail->AltBody = "Acesse para redefinir sua senha (vale 1 hora): $link";
-                $mail->send();
-            } catch (Exception $e) {
-                // Se o envio falhar, o link de teste abaixo ainda permite testar
+                $link = SITE_URL . '/redefinir_senha.php?token=' . $token;
+                $remetente = (string) cfg('MAIL_FROM', 'contato@raizenutriente.com.br');
+
+                $assunto = 'Redefinir senha - Raiz&Nutriente';
+                $corpo = "Olá!\n\n"
+                    . "Recebemos um pedido para redefinir a senha da sua conta.\n"
+                    . "Acesse o link abaixo para criar uma nova senha. O link vale por 1 hora e só pode ser usado uma vez:\n\n"
+                    . $link . "\n\n"
+                    . "Se você não pediu isso, ignore este e-mail.\n\nRaiz&Nutriente";
+                $cabecalhos = 'From: Raiz&Nutriente <' . $remetente . ">\r\n"
+                    . "Content-Type: text/plain; charset=UTF-8\r\n";
+
+                if (!mail($email, $assunto, $corpo, $cabecalhos)) {
+                    error_log('esqueci_senha: mail() falhou para o usuario ' . $usuario['id']);
+                }
             }
-
-            $linkTeste = $link; // REMOVER esta linha quando o site for pro ar
+        } catch (PDOException $e) {
+            // Não mostra erro interno (e não revela se o e-mail existe).
+            error_log('esqueci_senha: ' . $e->getMessage());
         }
     }
 
-    // Mesma mensagem sempre, para não revelar quais e-mails existem
-    $mensagem = "Se esse e-mail estiver cadastrado, enviamos um link para redefinir a senha.";
+    // Mesma mensagem sempre, para não revelar quais e-mails existem.
+    $mensagem = 'Se esse e-mail estiver cadastrado, enviamos um link para redefinir a senha.';
 }
 ?>
 <!DOCTYPE html>
@@ -85,12 +71,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <?php if ($mensagem): ?>
       <p style="color:#ffd600;"><?= htmlspecialchars($mensagem) ?></p>
-    <?php endif; ?>
-
-    <?php if ($linkTeste): ?>
-      <p style="word-break:break-all;">
-        <small>(Modo teste) <a href="<?= htmlspecialchars($linkTeste) ?>">Clique aqui para redefinir</a></small>
-      </p>
     <?php endif; ?>
 
     <form method="POST">

@@ -206,12 +206,19 @@ function initAuthPage() {
 
       postJson('login.php', {
         email: document.getElementById('login-email').value,
-        senha: document.getElementById('login-senha').value
+        senha: document.getElementById('login-senha').value,
+        codigo_2fa: document.getElementById('login-codigo') ? document.getElementById('login-codigo').value : ''
       })
         .then(data => {
           if (data.ok) {
             window.location.href = destino;
           } else {
+            if (data.precisa_2fa) {
+              const wrap2fa = document.getElementById('login-2fa-wrap');
+              if (wrap2fa) wrap2fa.style.display = 'block';
+              const codigoEl = document.getElementById('login-codigo');
+              if (codigoEl) codigoEl.focus();
+            }
             erroEl.textContent = data.msg || 'Não foi possível entrar.';
           }
         })
@@ -240,8 +247,8 @@ function initAuthPage() {
         erroEl.textContent = 'Preencha todos os campos.';
         return;
       }
-      if (senha.length < 6 || !/[A-Z]/.test(senha) || !/[0-9]/.test(senha)) {
-        erroEl.textContent = 'A senha precisa ter pelo menos 6 caracteres, 1 letra maiúscula e 1 número.';
+      if (senha.length < 8 || !/[A-Z]/.test(senha) || !/[0-9]/.test(senha)) {
+        erroEl.textContent = 'A senha precisa ter pelo menos 8 caracteres, 1 letra maiúscula e 1 número.';
         return;
       }
       if (senha !== senhaConfirma) {
@@ -339,20 +346,35 @@ function initTMBCalculator() {
 }
 
 /* ---------------------------------------------------------
-   Lê o valor escolhido no formulário (lista de planos ou campo
-   "outro valor") — usado pelo Pix e pelo cartão
+   Monta o pedido a partir do formulário SEM enviar preço de
+   plano/produto: o servidor calcula tudo (precos.php).
 --------------------------------------------------------- */
-function obterValorForm(form) {
+function obterPedidoForm(form) {
+  if (window.__pedidoItens && window.__pedidoItens.length) {
+    return { tipo: 'produtos', itens: window.__pedidoItens };
+  }
   const select = form.querySelector('select[id$="-valor-select"]');
-  if (select && select.value !== 'outro') return select.value;
-  const custom = form.querySelector('input[name="valor"], input[id$="-valor"], input[type="number"]');
-  return custom ? custom.value : '';
+  if (select && select.value !== 'outro') {
+    return { tipo: 'plano', plano_id: select.value };
+  }
+  const custom = form.querySelector('input[type="number"]');
+  return { tipo: 'consulta', valor: custom ? custom.value : '' };
+}
+
+function dadosPedidoForm(form) {
+  const pedido = obterPedidoForm(form);
+  const dados = new FormData();
+  dados.set('tipo', pedido.tipo);
+  if (pedido.tipo === 'plano') dados.set('plano_id', pedido.plano_id);
+  if (pedido.tipo === 'consulta') dados.set('valor', pedido.valor);
+  if (pedido.tipo === 'produtos') dados.set('itens', JSON.stringify(pedido.itens));
+  return dados;
 }
 
 /* ---------------------------------------------------------
-   PAGAMENTO VIA PIX — o payload agora é gerado no servidor
-   (pix_process.php), que também registra o pagamento no banco.
-   Aqui só desenhamos o QR Code a partir do payload recebido.
+   PAGAMENTO VIA PIX — o payload é gerado no servidor
+   (pix_process.php), que calcula o preço e registra o
+   pagamento. Aqui só desenhamos o QR Code recebido.
 --------------------------------------------------------- */
 function initPixGenerator() {
   const form = document.getElementById('pix-form');
@@ -363,17 +385,9 @@ function initPixGenerator() {
     const erroEl = document.getElementById('pix-erro');
     erroEl.textContent = '';
 
-    const valorPix = parseFloat(obterValorForm(form));
-    if (!valorPix || valorPix <= 0) {
-      erroEl.textContent = 'Informe um valor válido.';
-      return;
-    }
-    const dadosPix = new FormData(form);
-    dadosPix.set('valor', valorPix.toFixed(2));
-
     fetch('pix_process.php', {
       method: 'POST',
-      body: dadosPix
+      body: dadosPedidoForm(form)
     })
       .then(r => r.json())
       .then(data => {
@@ -382,8 +396,13 @@ function initPixGenerator() {
           return;
         }
 
+        const resumo = document.getElementById('pix-resumo');
+        if (resumo) {
+          resumo.textContent = data.descricao + ' — ' + data.valor_formatado + ' (código ' + data.txid + ')';
+        }
         document.getElementById('pix-copia-cola').value = data.payload;
         document.getElementById('pix-resultado').style.display = 'block';
+        localStorage.removeItem('rn_carrinho');
 
         const qrContainer = document.getElementById('qrcode');
         qrContainer.innerHTML = '';
@@ -413,7 +432,8 @@ function initPixGenerator() {
 }
 
 /* ---------------------------------------------------------
-   VIDEOCHAMADA — usa o Jitsi Meet (gratuito, sem backend)
+   VIDEOCHAMADA — a sala é um token aleatório gerado no
+   servidor (perfil.php) e vem em data-sala no formulário.
 --------------------------------------------------------- */
 function initVideoCall() {
   const form = document.getElementById('video-form');
@@ -422,10 +442,13 @@ function initVideoCall() {
   form.addEventListener('submit', function (e) {
     e.preventDefault();
 
-    const nomeRaw = document.getElementById('video-nome').value.trim();
-    const nome = nomeRaw.replace(/[^a-zA-Z0-9]/g, '');
-    const sala = 'RaizNutriente' + nome + Math.floor(Math.random() * 10000);
+    const sala = form.dataset.sala || '';
+    if (!sala) {
+      alert('A sala da consulta ainda não foi liberada. Agende uma consulta online e aguarde a confirmação.');
+      return;
+    }
 
+    const nomeRaw = document.getElementById('video-nome').value.trim();
     const iframe = document.getElementById('video-iframe');
     iframe.src = 'https://meet.jit.si/' + encodeURIComponent(sala) +
       '#userInfo.displayName="' + encodeURIComponent(nomeRaw) + '"';
@@ -516,29 +539,13 @@ function initPaymentTabs() {
 }
 
 /* ---------------------------------------------------------
-   CARTÃO DE CRÉDITO — via fetch para cartao_process.php
-   (simulação: não há integração real com operadora de cartão)
+   CARTÃO DE CRÉDITO — via gateway (Mercado Pago).
+   Nenhum dado de cartão é digitado neste site: o servidor
+   cria a cobrança e devolve o link de pagamento.
 --------------------------------------------------------- */
 function initCardForm() {
   const form = document.getElementById('cartao-form');
   if (!form) return;
-
-  const numeroInput = document.getElementById('cartao-numero');
-  numeroInput.addEventListener('input', function () {
-    this.value = this.value.replace(/\D/g, '').slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 ');
-  });
-
-  const validadeInput = document.getElementById('cartao-validade');
-  validadeInput.addEventListener('input', function () {
-    let v = this.value.replace(/\D/g, '').slice(0, 4);
-    if (v.length >= 3) v = v.slice(0, 2) + '/' + v.slice(2);
-    this.value = v;
-  });
-
-  const cvvInput = document.getElementById('cartao-cvv');
-  cvvInput.addEventListener('input', function () {
-    this.value = this.value.replace(/\D/g, '').slice(0, 4);
-  });
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -546,86 +553,59 @@ function initCardForm() {
     const resultBox = document.getElementById('cartao-resultado');
     const submitBtn = form.querySelector('.submit-btn');
     erroEl.textContent = '';
-    resultBox.style.display = 'none';
-    const valorCartao = parseFloat(obterValorForm(form));
-    if (!valorCartao || valorCartao <= 0) {
-      erroEl.textContent = 'Informe um valor válido.';
-      return;
-    }
-    const dadosCartao = new FormData(form);
-    dadosCartao.set('valor', valorCartao.toFixed(2));
-
+    if (resultBox) resultBox.style.display = 'none';
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Processando...';
+    submitBtn.textContent = 'Redirecionando...';
 
     fetch('cartao_process.php', {
       method: 'POST',
-      body: dadosCartao
+      body: dadosPedidoForm(form)
     })
       .then(r => r.json())
       .then(data => {
-        if (!data.ok) {
-          erroEl.textContent = data.msg || 'Não foi possível processar o pagamento.';
+        if (data.ok && data.redirect) {
+          localStorage.removeItem('rn_carrinho');
+          window.location.href = data.redirect;
           return;
         }
-        resultBox.textContent = data.msg;
-        resultBox.style.display = 'block';
-        resultBox.style.borderColor = 'var(--accent)';
-        form.reset();
+        erroEl.textContent = data.msg || 'Não foi possível iniciar o pagamento.';
       })
       .catch(() => { erroEl.textContent = 'Erro de conexão. Tente novamente.'; })
       .finally(() => {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Pagar com cartão';
+        submitBtn.textContent = 'Pagar com cartão no Mercado Pago';
       });
   });
 }
 
 /* ---------------------------------------------------------
    VALORES PRÉ-SELECIONADOS (Pix e Cartão) — planos fixos
-   com opção de digitar um valor personalizado
+   com opção de valor combinado ("Outro valor") e
+   pré-seleção vinda da página de planos (?plano=mensal).
 --------------------------------------------------------- */
 function initValorPreset(prefixo) {
   const select = document.getElementById(prefixo + '-valor-select');
   const input = document.getElementById(prefixo + '-valor');
-  if (!select || !input) return;
-  const wrap = document.getElementById(prefixo + '-valor-custom-wrap') || input.closest('.field') || input;
+  const wrap = document.getElementById(prefixo + '-valor-custom-wrap');
+  if (!select || !input || !wrap) return;
+
+  const params = new URLSearchParams(window.location.search);
+  const planoUrl = params.get('plano');
+  if (planoUrl && [...select.options].some(o => o.value === planoUrl)) {
+    select.value = planoUrl;
+  }
 
   function atualizar() {
     if (select.value === 'outro') {
       wrap.style.display = 'block';
-      input.value = '';
       input.focus();
     } else {
       wrap.style.display = 'none';
-      input.value = select.value;
     }
   }
 
   select.addEventListener('change', atualizar);
-
-  // Se veio da loja/carrinho com um valor na URL (?valor=129.90&produto=Whey),
-  // trava o valor: esconde a seleção e mostra só o preço fixo pra pagar.
-  const params = new URLSearchParams(window.location.search);
-  const valorUrl = params.get('valor');
-  const produtoUrl = params.get('produto');
-
-  if (valorUrl) {
-    const campoSelect = select.closest('.field');
-    if (campoSelect) campoSelect.style.display = 'none';
-    wrap.style.display = 'none';
-    input.value = valorUrl;
-
-    const valorFixo = document.createElement('div');
-    valorFixo.className = 'valor-fixo-box';
-    valorFixo.innerHTML = `
-      <div class="valor-fixo-label">${produtoUrl ? escapeHtml(produtoUrl) : 'Valor a pagar'}</div>
-      <div class="valor-fixo-preco">R$ ${parseFloat(valorUrl).toFixed(2).replace('.', ',')}</div>
-    `;
-    wrap.parentNode.insertBefore(valorFixo, wrap);
-  } else {
-    atualizar(); // já preenche com o primeiro valor da lista
-  }
+  atualizar();
 }
 
 /* ---------------------------------------------------------
@@ -778,19 +758,22 @@ function initCarrinho() {
     totalEl.textContent = 'R$ ' + total.toFixed(2).replace('.', ',');
   }
 
-  // Adicionar produto ao carrinho
+  // Adicionar produto ao carrinho (guarda o ID: o preço é
+  // conferido no servidor no checkout; o preço aqui é só exibição)
   document.querySelectorAll('.add-carrinho-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
+      const id = parseInt(this.dataset.id, 10) || 0;
       const nome = this.dataset.nome;
       const preco = parseFloat(this.dataset.preco);
       const imagem = this.dataset.imagem || '';
 
       const itens = getCarrinho();
-      const existente = itens.find(i => i.nome === nome);
+      const existente = itens.find(i => (id && i.id === id) || (!id && i.nome === nome));
       if (existente) {
         existente.qtd += 1;
+        if (id) existente.id = id;
       } else {
-        itens.push({ nome, preco, imagem, qtd: 1 });
+        itens.push({ id, nome, preco, imagem, qtd: 1 });
       }
       salvarCarrinho(itens);
       renderizar();
@@ -829,24 +812,19 @@ function initCarrinho() {
     renderizar();
   });
 
-  // Finalizar compra — soma tudo e manda pra página de pagamento
+  // Finalizar compra — o checkout busca os preços no servidor
   btnFinalizar.addEventListener('click', function () {
     const itens = getCarrinho();
     if (itens.length === 0) return;
-
-    const total = itens.reduce((soma, i) => soma + (i.preco * i.qtd), 0);
-    const nomes = itens.map(i => `${i.qtd}x ${i.nome}`).join(', ');
-
-    localStorage.removeItem('rn_carrinho');
-    window.location.href = 'checkout.php?valor=' + total.toFixed(2) + '&produto=' + encodeURIComponent(nomes);
+    window.location.href = 'checkout.php';
   });
 
   renderizar();
 }
 
 /* ---------------------------------------------------------
-   CHECKOUT (checkout.php) — resumo do pedido (carrinho ou
-   compra direta via ?valor=&produto=) + valor fixo pro pagamento
+   CHECKOUT (checkout.php) — os itens vão por ID e o servidor
+   devolve nome, preço e total (resumo_pedido.php).
 --------------------------------------------------------- */
 function initCheckout() {
   const itensEl = document.getElementById('checkout-itens');
@@ -855,46 +833,54 @@ function initCheckout() {
   const vazioEl = document.getElementById('checkout-vazio');
   const totalEl = document.getElementById('checkout-total');
   const pagamentoEl = document.getElementById('checkout-pagamento');
-  const pixValorInput = document.getElementById('pix-valor');
-  const cartaoValorInput = document.getElementById('cartao-valor');
 
   const params = new URLSearchParams(window.location.search);
-  const valorUrl = params.get('valor');
-  const produtoUrl = params.get('produto');
+  const produtoId = parseInt(params.get('produto_id'), 10);
+  const qtdDireta = Math.min(Math.max(parseInt(params.get('qtd'), 10) || 1, 1), 99);
 
-  let itens = [];
-  if (valorUrl) {
-    itens = [{ nome: produtoUrl || 'Produto', preco: parseFloat(valorUrl), qtd: 1 }];
+  let itensIds = [];
+  if (produtoId > 0) {
+    itensIds = [{ id: produtoId, qtd: qtdDireta }];
   } else {
-    itens = getCarrinho();
+    itensIds = getCarrinho()
+      .filter(i => i.id > 0)
+      .map(i => ({ id: i.id, qtd: i.qtd }));
   }
 
-  if (itens.length === 0) {
+  if (itensIds.length === 0) {
     vazioEl.style.display = 'block';
     pagamentoEl.style.display = 'none';
     return;
   }
 
-  let total = 0;
-  itensEl.innerHTML = itens.map(function (item) {
-    total += item.preco * item.qtd;
-    return `
-      <div style="display:flex; justify-content:space-between; font-size:0.92rem; padding:8px 0; border-bottom:1px solid var(--line);">
-        <span>${item.qtd}x ${escapeHtml(item.nome)}</span>
-        <span>R$ ${(item.preco * item.qtd).toFixed(2).replace('.', ',')}</span>
-      </div>`;
-  }).join('');
+  window.__pedidoItens = itensIds;
+  itensEl.innerHTML = '<p class="form-note">Conferindo preços...</p>';
 
-  totalEl.textContent = 'R$ ' + total.toFixed(2).replace('.', ',');
-  pixValorInput.value = total.toFixed(2);
-  cartaoValorInput.value = total.toFixed(2);
+  const dados = new FormData();
+  dados.set('tipo', 'produtos');
+  dados.set('itens', JSON.stringify(itensIds));
 
-  // Depois de pagar, esvazia o carrinho (se a compra não foi feita via link direto da loja)
-  if (!valorUrl) {
-    const limparCarrinho = () => localStorage.removeItem('rn_carrinho');
-    document.getElementById('pix-form').addEventListener('submit', limparCarrinho);
-    document.getElementById('cartao-form').addEventListener('submit', limparCarrinho);
-  }
+  fetch('resumo_pedido.php', { method: 'POST', body: dados })
+    .then(r => r.json())
+    .then(data => {
+      if (!data.ok) {
+        itensEl.innerHTML = '<p class="form-note">' + escapeHtml(data.msg || 'Não foi possível montar o pedido.') + '</p>';
+        pagamentoEl.style.display = 'none';
+        return;
+      }
+      itensEl.innerHTML = data.itens.map(function (item) {
+        return `
+          <div style="display:flex; justify-content:space-between; font-size:0.92rem; padding:8px 0; border-bottom:1px solid var(--line);">
+            <span>${item.qtd}x ${escapeHtml(item.nome)}</span>
+            <span>${item.subtotal_formatado}</span>
+          </div>`;
+      }).join('');
+      totalEl.textContent = data.total_formatado;
+    })
+    .catch(() => {
+      itensEl.innerHTML = '<p class="form-note">Erro de conexão ao conferir os preços. Recarregue a página.</p>';
+      pagamentoEl.style.display = 'none';
+    });
 }
 
 // ===================== CALCULADORAS: IMC E ÁGUA =====================

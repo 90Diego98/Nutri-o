@@ -1,35 +1,47 @@
 <?php
 require_once 'config.php';
+require_once 'validacao.php';
 
-$token   = $_GET['token'] ?? ($_POST['token'] ?? '');
-$erro    = '';
+$token = $_GET['token'] ?? ($_POST['token'] ?? '');
+$erro = '';
 $sucesso = false;
 $usuario = null;
 
 if ($token !== '') {
-    $stmt = $pdo->prepare("SELECT id, email FROM usuarios WHERE reset_token = ? AND reset_expira > NOW()");
-    $stmt->execute([$token]);
-    $usuario = $stmt->fetch();
+    try {
+        // O banco guarda o hash do token; comparamos hash com hash.
+        $stmt = $pdo->prepare('SELECT id, email FROM usuarios WHERE reset_token = ? AND reset_expira > NOW()');
+        $stmt->execute([hash('sha256', (string) $token)]);
+        $usuario = $stmt->fetch() ?: null;
+    } catch (PDOException $e) {
+        error_log('redefinir_senha: ' . $e->getMessage());
+        $usuario = null;
+    }
 }
 $valido = (bool) $usuario;
 
 if ($valido && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $senha     = $_POST['senha'] ?? '';
+    $senha = $_POST['senha'] ?? '';
     $confirmar = $_POST['confirmar'] ?? '';
 
     if ($senha !== $confirmar) {
-        $erro = "As senhas não conferem.";
-    } elseif (strlen($senha) < 6 || !preg_match('/[A-Z]/', $senha) || !preg_match('/[0-9]/', $senha)) {
-        $erro = "A senha deve ter no mínimo 6 caracteres, uma letra maiúscula e um número.";
+        $erro = 'As senhas não conferem.';
+    } elseif ($erroSenha = erroPoliticaSenha($senha)) {
+        $erro = $erroSenha;
     } else {
         $hash = password_hash($senha, PASSWORD_DEFAULT);
 
-        $up = $pdo->prepare("UPDATE usuarios SET senha = ?, reset_token = NULL, reset_expira = NULL WHERE id = ?");
-        $up->execute([$hash, $usuario['id']]);
+        // A coluna certa é senha_hash (a mesma usada no login).
+        $pdo->prepare('UPDATE usuarios SET senha_hash = ?, reset_token = NULL, reset_expira = NULL WHERE id = ?')
+            ->execute([$hash, $usuario['id']]);
 
-        // Libera o bloqueio de tentativas desse e-mail (tabela do seu login.php)
-        $lim = $pdo->prepare("DELETE FROM login_tentativas WHERE email = ?");
-        $lim->execute([mb_strtolower(mb_substr($usuario['email'], 0, 150))]);
+        // Libera o bloqueio de tentativas desse e-mail.
+        try {
+            $pdo->prepare('DELETE FROM login_tentativas WHERE email = ?')
+                ->execute([mb_strtolower(mb_substr($usuario['email'], 0, 150))]);
+        } catch (PDOException $e) {
+            error_log('redefinir_senha login_tentativas: ' . $e->getMessage());
+        }
 
         $sucesso = true;
     }
@@ -61,14 +73,15 @@ if ($valido && $_SERVER['REQUEST_METHOD'] === 'POST') {
       <?php endif; ?>
 
       <form method="POST">
-        <input type="hidden" name="token" value="<?= htmlspecialchars($token) ?>">
+        <input type="hidden" name="token" value="<?= htmlspecialchars((string) $token) ?>">
 
         <label>Nova senha</label>
-        <input type="password" name="senha" required>
+        <input type="password" name="senha" required autocomplete="new-password">
 
         <label>Confirmar nova senha</label>
-        <input type="password" name="confirmar" required>
+        <input type="password" name="confirmar" required autocomplete="new-password">
 
+        <p><small>Mínimo 8 caracteres, 1 letra maiúscula e 1 número.</small></p>
         <button type="submit" class="btn">Salvar nova senha</button>
       </form>
     <?php endif; ?>
