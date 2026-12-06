@@ -213,7 +213,7 @@ $produtos = $pdo->query(
     nome: "<?php echo e($_SESSION['user_nome'] ?? ''); ?>"
   };
 </script>
-<script src="script.js"></script>
+<script src="script.js?v=20261206-pagamento"></script>
 <script>
 (function () {
   var cards = Array.prototype.slice.call(document.querySelectorAll('.produto-card'));

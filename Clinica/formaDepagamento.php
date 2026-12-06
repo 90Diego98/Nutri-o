@@ -1,4 +1,14 @@
-<?php require_once 'config.php'; ?>
+<?php
+require_once 'config.php';
+// Pré-seleção do plano vinda da página de planos (?plano=trimestral).
+// Feita no servidor para funcionar mesmo antes/sem o JavaScript.
+$planoSel = $_GET['plano'] ?? 'mensal';
+if (!in_array($planoSel, ['mensal', 'trimestral', 'anual', 'outro'], true)) {
+    $planoSel = 'mensal';
+}
+$sel = fn($v) => $planoSel === $v ? ' selected' : '';
+$customDisplay = $planoSel === 'outro' ? 'block' : 'none';
+?>
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -40,17 +50,13 @@
           <div class="field light" style="margin-bottom:12px;">
             <label for="pix-valor-select">Valor da consulta</label>
             <select id="pix-valor-select">
-              <option value="mensal">Plano Mensal — R$ 220</option>
-              <option value="trimestral">Plano Trimestral — R$ 480</option>
-              <option value="anual">Plano Anual — R$ 1.290</option>
-              <option value="outro">Outro valor</option>
+              <option value="mensal"<?php echo $sel('mensal'); ?>>Plano Mensal — R$ 220</option>
+              <option value="trimestral"<?php echo $sel('trimestral'); ?>>Plano Trimestral — R$ 480</option>
+              <option value="anual"<?php echo $sel('anual'); ?>>Plano Anual — R$ 1.290</option>
+              <option value="outro"<?php echo $sel('outro'); ?>>Outro valor</option>
             </select>
           </div>
-          <div class="field light" id="cartao-valor-custom-wrap" style="display:none; margin-bottom:12px;">
-            <label for="cartao-valor">Valor combinado com a nutricionista (R$)</label>
-            <input type="number" id="cartao-valor" min="1" max="10000" step="0.01" placeholder="Ex.: 150,00">
-          </div>
-          <div class="field light" id="pix-valor-custom-wrap" style="display:none; margin-bottom:12px;">
+          <div class="field light" id="pix-valor-custom-wrap" style="display:<?php echo $customDisplay; ?>; margin-bottom:12px;">
             <label for="pix-valor">Valor combinado com a nutricionista (R$)</label>
             <input type="number" id="pix-valor" min="1" max="10000" step="0.01" placeholder="Ex.: 150,00">
           </div>
@@ -82,11 +88,15 @@
           <div class="field light" style="margin-bottom:12px;">
             <label for="cartao-valor-select">Valor da consulta</label>
             <select id="cartao-valor-select">
-              <option value="mensal">Plano Mensal — R$ 220</option>
-              <option value="trimestral">Plano Trimestral — R$ 480</option>
-              <option value="anual">Plano Anual — R$ 1.290</option>
-              <option value="outro">Outro valor</option>
+              <option value="mensal"<?php echo $sel('mensal'); ?>>Plano Mensal — R$ 220</option>
+              <option value="trimestral"<?php echo $sel('trimestral'); ?>>Plano Trimestral — R$ 480</option>
+              <option value="anual"<?php echo $sel('anual'); ?>>Plano Anual — R$ 1.290</option>
+              <option value="outro"<?php echo $sel('outro'); ?>>Outro valor</option>
             </select>
+          </div>
+          <div class="field light" id="cartao-valor-custom-wrap" style="display:<?php echo $customDisplay; ?>; margin-bottom:12px;">
+            <label for="cartao-valor">Valor combinado com a nutricionista (R$)</label>
+            <input type="number" id="cartao-valor" min="1" max="10000" step="0.01" placeholder="Ex.: 150,00">
           </div>
         
           <p class="form-note" style="margin-top:0;">
@@ -122,7 +132,7 @@
     nome: "<?php echo htmlspecialchars($_SESSION['user_nome'] ?? '', ENT_QUOTES); ?>"
   };
 </script>
-<script src="script.js"></script>
+<script src="script.js?v=20261206-pagamento"></script>
 </body>
 </html>
 

@@ -689,7 +689,7 @@ if ($logado) {
 </script>
 <?php endif; ?>
 
-<script src="script.js"></script>
+<script src="script.js?v=20261206-pagamento"></script>
 </body>
 </html>
 

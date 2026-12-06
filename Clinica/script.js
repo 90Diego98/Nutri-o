@@ -1,23 +1,30 @@
 document.addEventListener('DOMContentLoaded', function () {
-  renderHeader();
-  renderFooter();
-  initMobileMenu();
-  initAuthPage();
-  initScheduleForm();
-  initTMBCalculator();
-  initPixGenerator();
-  initVideoCall();
-  initContactForm();
-  initWhatsappButton();
-  initPaymentTabs();
-  initCardForm();
-  initValorPreset('pix');
-  initValorPreset('cartao');
-  initEvolucaoForm();
-  initFotoPerfil();
-  initSenhaOlho();
-  initCarrinho();
-  initCheckout();
+  // Cada init roda isolado: se um falhar numa página, os demais
+  // (pré-seleção de plano, olho da senha, carrinho) continuam.
+  const inits = [
+    renderHeader,
+    renderFooter,
+    initMobileMenu,
+    initAuthPage,
+    initScheduleForm,
+    initTMBCalculator,
+    initPixGenerator,
+    initVideoCall,
+    initContactForm,
+    initWhatsappButton,
+    initPaymentTabs,
+    initCardForm,
+    () => initValorPreset('pix'),
+    () => initValorPreset('cartao'),
+    initEvolucaoForm,
+    initFotoPerfil,
+    initSenhaOlho,
+    initCarrinho,
+    initCheckout
+  ];
+  inits.forEach(fn => {
+    try { fn(); } catch (e) { console.error('init falhou:', fn.name || 'anon', e); }
+  });
 });
 
 /* ---------------------------------------------------------
@@ -605,6 +612,7 @@ function initValorPreset(prefixo) {
   }
 
   select.addEventListener('change', atualizar);
+  select.addEventListener('input', atualizar);
   atualizar();
 }
 
