@@ -82,63 +82,98 @@ if ($migracaoOk && !$ativo) {
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Autenticação em duas etapas - Raiz&Nutriente</title>
-  <link rel="stylesheet" href="estiloa.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Autenticação em duas etapas | Raiz&Nutriente</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estiloa.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('tema') || 'dark';</script>
 </head>
-<body>
-  <a href="admin.php" class="btn">← Voltar ao painel</a>
+<body data-page="admin-2fa">
 
-  <div class="login-box" style="max-width:560px;">
-    <h2>Autenticação em duas etapas (2FA)</h2>
+<div id="site-header"></div>
 
-    <?php if (!$migracaoOk): ?>
-      <p style="color:#ff4d4d;">Falta rodar a migração do banco (migracao-fase0-fase1.sql) para ativar o 2FA.</p>
+<section class="section">
+  <div class="wrap" style="max-width:560px;">
 
-    <?php elseif ($codigosNovos): ?>
-      <p style="color:#ffd600;">2FA ativo! Guarde estes códigos de recuperação em um lugar seguro. Cada um funciona uma única vez, caso você perca o celular:</p>
-      <ul>
-        <?php foreach ($codigosNovos as $c): ?>
-          <li><code><?= htmlspecialchars($c) ?></code></li>
-        <?php endforeach; ?>
-      </ul>
-      <a href="admin.php" class="btn">Voltar ao painel</a>
+    <a href="admin.php" class="btn-secondary" style="margin-bottom:28px; display:inline-block;">&larr; Voltar ao painel</a>
 
-    <?php elseif ($ativo): ?>
-      <p>O 2FA está <strong>ativo</strong> para a sua conta de administrador. No próximo login, o site vai pedir o código do aplicativo autenticador.</p>
-      <?php if ($erro): ?><p style="color:#ff4d4d;"><?= htmlspecialchars($erro) ?></p><?php endif; ?>
+    <div class="payment-method-box">
+      <h2 style="font-family:var(--serif); font-weight:800; font-size:1.5rem; margin-bottom:6px;">Autenticação em duas etapas (2FA)</h2>
 
-      <form method="POST" style="margin-bottom:24px;">
-        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf) ?>">
-        <input type="hidden" name="acao" value="novos_codigos">
-        <label>Código do autenticador (para gerar novos códigos de recuperação)</label>
-        <input type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" required>
-        <button type="submit" class="btn">Gerar novos códigos</button>
-      </form>
+      <?php if (!$migracaoOk): ?>
+        <p class="form-error">Falta rodar a migração do banco (migracao-fase0-fase1.sql) para ativar o 2FA.</p>
 
-      <form method="POST">
-        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf) ?>">
-        <input type="hidden" name="acao" value="desativar">
-        <label>Código do autenticador ou de recuperação (para desativar)</label>
-        <input type="text" name="codigo" autocomplete="one-time-code" required>
-        <button type="submit" class="btn">Desativar 2FA</button>
-      </form>
+      <?php elseif ($codigosNovos): ?>
+        <p style="color:#ffd600; font-weight:600;">2FA ativo! Guarde estes códigos de recuperação em um lugar seguro. Cada um funciona uma única vez, caso você perca o celular:</p>
+        <ul style="margin:16px 0; padding-left:20px;">
+          <?php foreach ($codigosNovos as $c): ?>
+            <li><code><?= htmlspecialchars($c) ?></code></li>
+          <?php endforeach; ?>
+        </ul>
+        <a href="admin.php" class="submit-btn" style="display:inline-block; text-align:center; text-decoration:none;">Voltar ao painel</a>
 
-    <?php else: ?>
-      <p>1. Abra um aplicativo autenticador (Google Authenticator, Authy etc.) e adicione uma conta com esta chave:</p>
-      <p><code style="word-break:break-all;"><?= htmlspecialchars($segredoTemp) ?></code></p>
-      <p>Ou use este link no celular: <a href="<?= htmlspecialchars(totpUrl($segredoTemp, (string) $eu['email'])) ?>">adicionar ao autenticador</a></p>
-      <p>2. Digite o código de 6 números que o aplicativo mostrar:</p>
-      <?php if ($erro): ?><p style="color:#ff4d4d;"><?= htmlspecialchars($erro) ?></p><?php endif; ?>
-      <form method="POST">
-        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf) ?>">
-        <input type="hidden" name="acao" value="ativar">
-        <label>Código de 6 números</label>
-        <input type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" required>
-        <button type="submit" class="btn">Ativar 2FA</button>
-      </form>
-    <?php endif; ?>
+      <?php elseif ($ativo): ?>
+        <p class="form-note" style="margin-bottom:16px;">O 2FA está <strong>ativo</strong> para a sua conta de administrador. No próximo login, o site vai pedir o código do aplicativo autenticador.</p>
+        <?php if ($erro): ?><p class="form-error" style="margin-bottom:16px;"><?= htmlspecialchars($erro) ?></p><?php endif; ?>
+
+        <form method="POST" style="margin-bottom:28px;">
+          <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf) ?>">
+          <input type="hidden" name="acao" value="novos_codigos">
+          <div class="form-grid">
+            <div class="field light">
+              <label for="codigo-novos">Código do autenticador (para gerar novos códigos de recuperação)</label>
+              <input type="text" id="codigo-novos" name="codigo" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" required>
+            </div>
+          </div>
+          <button type="submit" class="submit-btn">Gerar novos códigos</button>
+        </form>
+
+        <form method="POST">
+          <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf) ?>">
+          <input type="hidden" name="acao" value="desativar">
+          <div class="form-grid">
+            <div class="field light">
+              <label for="codigo-desativar">Código do autenticador ou de recuperação (para desativar)</label>
+              <input type="text" id="codigo-desativar" name="codigo" autocomplete="one-time-code" placeholder="000000" required>
+            </div>
+          </div>
+          <button type="submit" class="submit-btn">Desativar 2FA</button>
+        </form>
+
+      <?php else: ?>
+        <p class="form-note" style="margin-bottom:16px;">1. Abra um aplicativo autenticador (Google Authenticator, Authy etc.) e adicione uma conta com esta chave:</p>
+        <p><code style="word-break:break-all;"><?= htmlspecialchars($segredoTemp) ?></code></p>
+        <p class="form-note">Ou use este link no celular: <a href="<?= htmlspecialchars(totpUrl($segredoTemp, (string) $eu['email'])) ?>">adicionar ao autenticador</a></p>
+        <p class="form-note" style="margin:16px 0;">2. Digite o código de 6 números que o aplicativo mostrar:</p>
+        <?php if ($erro): ?><p class="form-error" style="margin-bottom:16px;"><?= htmlspecialchars($erro) ?></p><?php endif; ?>
+        <form method="POST">
+          <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf) ?>">
+          <input type="hidden" name="acao" value="ativar">
+          <div class="form-grid">
+            <div class="field light">
+              <label for="codigo-ativar">Código de 6 números</label>
+              <input type="text" id="codigo-ativar" name="codigo" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" required>
+            </div>
+          </div>
+          <button type="submit" class="submit-btn">Ativar 2FA</button>
+        </form>
+      <?php endif; ?>
+    </div>
+
   </div>
+</section>
+
+<div id="site-footer"></div>
+
+<script>
+  window.SITE_SESSION = {
+    logged: <?php echo isset($_SESSION['user_id']) ? 'true' : 'false'; ?>,
+    nome: "<?php echo htmlspecialchars($_SESSION['user_nome'] ?? '', ENT_QUOTES); ?>"
+  };
+</script>
+<script src="script.js?v=20261206-pagamento"></script>
 </body>
 </html>

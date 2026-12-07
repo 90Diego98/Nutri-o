@@ -50,41 +50,75 @@ if ($valido && $_SERVER['REQUEST_METHOD'] === 'POST') {
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Redefinir senha - Raiz&Nutriente</title>
-  <link rel="stylesheet" href="estiloa.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Redefinir senha | Raiz&Nutriente</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estiloa.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('tema') || 'dark';</script>
 </head>
-<body>
-  <div class="login-box">
-    <h2>Criar nova senha</h2>
+<body data-page="redefinir-senha">
 
-    <?php if ($sucesso): ?>
-      <p style="color:#ffd600;">Senha alterada com sucesso!</p>
-      <a href="entrar.php" class="btn">Ir para o login</a>
+<div id="site-header"></div>
 
-    <?php elseif (!$valido): ?>
-      <p style="color:#ff4d4d;">Link inválido ou expirado.</p>
-      <a href="esqueci_senha.php" class="btn">Pedir novo link</a>
+<section class="section">
+  <div class="wrap" style="max-width:460px;">
 
-    <?php else: ?>
-      <?php if ($erro): ?>
-        <p style="color:#ff4d4d;"><?= htmlspecialchars($erro) ?></p>
+    <div class="payment-method-box">
+      <h2 style="font-family:var(--serif); font-weight:800; font-size:1.5rem; margin-bottom:6px;">Criar nova senha</h2>
+
+      <?php if ($sucesso): ?>
+        <p style="color:#ffd600; font-weight:600;">Senha alterada com sucesso!</p>
+        <a href="entrar.php" class="submit-btn" style="display:inline-block; text-align:center; text-decoration:none; margin-top:16px;">Ir para o login</a>
+
+      <?php elseif (!$valido): ?>
+        <p class="form-error">Link inválido ou expirado.</p>
+        <p class="form-note">Os links de recuperação valem por 1 hora e funcionam uma única vez.</p>
+        <a href="esqueci_senha.php" class="submit-btn" style="display:inline-block; text-align:center; text-decoration:none; margin-top:16px;">Pedir novo link</a>
+
+      <?php else: ?>
+        <p class="form-note" style="margin-bottom:26px;">Use o olho em cada campo para conferir o que você digitou.</p>
+        <?php if ($erro): ?>
+          <p class="form-error" style="margin-bottom:16px;"><?= htmlspecialchars($erro) ?></p>
+        <?php endif; ?>
+
+        <form method="POST">
+          <input type="hidden" name="token" value="<?= htmlspecialchars((string) $token) ?>">
+          <div class="form-grid">
+            <div class="field light">
+              <label for="senha-nova">Nova senha</label>
+              <div class="senha-wrap">
+                <input type="password" id="senha-nova" name="senha" placeholder="********" autocomplete="new-password" required>
+                <button type="button" class="senha-olho" data-alvo="senha-nova" aria-label="Mostrar senha">&#128065;</button>
+              </div>
+            </div>
+            <div class="field light">
+              <label for="senha-confirmar">Confirmar nova senha</label>
+              <div class="senha-wrap">
+                <input type="password" id="senha-confirmar" name="confirmar" placeholder="********" autocomplete="new-password" required>
+                <button type="button" class="senha-olho" data-alvo="senha-confirmar" aria-label="Mostrar senha">&#128065;</button>
+              </div>
+            </div>
+          </div>
+          <p class="form-note">Mínimo 8 caracteres, 1 letra maiúscula e 1 número.</p>
+          <button type="submit" class="submit-btn">Salvar nova senha</button>
+        </form>
       <?php endif; ?>
+    </div>
 
-      <form method="POST">
-        <input type="hidden" name="token" value="<?= htmlspecialchars((string) $token) ?>">
-
-        <label>Nova senha</label>
-        <input type="password" name="senha" required autocomplete="new-password">
-
-        <label>Confirmar nova senha</label>
-        <input type="password" name="confirmar" required autocomplete="new-password">
-
-        <p><small>Mínimo 8 caracteres, 1 letra maiúscula e 1 número.</small></p>
-        <button type="submit" class="btn">Salvar nova senha</button>
-      </form>
-    <?php endif; ?>
   </div>
+</section>
+
+<div id="site-footer"></div>
+
+<script>
+  window.SITE_SESSION = {
+    logged: <?php echo isset($_SESSION['user_id']) ? 'true' : 'false'; ?>,
+    nome: "<?php echo htmlspecialchars($_SESSION['user_nome'] ?? '', ENT_QUOTES); ?>"
+  };
+</script>
+<script src="script.js?v=20261206-pagamento"></script>
 </body>
 </html>

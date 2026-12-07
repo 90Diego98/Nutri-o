@@ -356,7 +356,7 @@ if ($logado) {
     nome: "<?php echo htmlspecialchars($_SESSION['user_nome'] ?? '', ENT_QUOTES); ?>"
   };
 </script>
-<script src="script.js"></script>
+<script src="script.js?v=20261206-pagamento"></script>
 
 </body>
 </html>
